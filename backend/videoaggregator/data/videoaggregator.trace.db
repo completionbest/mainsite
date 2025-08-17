@@ -1,0 +1,9 @@
+2025-08-16 20:02:45.557041+05:30 jdbc[3]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "ACTOR" not found (this database is empty); SQL statement:
+insert into actor (name,thumbnail_url,id) values (?,?,default) [42104-232]
+2025-08-17 13:18:18.248036+05:30 jdbc[13]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Syntax error in SQL statement "SELECT * FROM VIDEO VIDEO_ACTORS [*]VIDEO_CATEGORIES"; SQL statement:
+SELECT * FROM VIDEO VIDEO_ACTORS VIDEO_CATEGORIES [42000-232]
+2025-08-17 14:13:01.083582+05:30 jdbc[13]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Syntax error in SQL statement "[*]ACTOR_ATTRIBUTES"; expected "ALTER, ANALYZE"; SQL statement:
+ACTOR_ATTRIBUTES [42001-232]
