@@ -12,26 +12,32 @@ public class Video {
     private Long id;
     private String title;
     private String thumbnailUrl;
+
+    // --- THIS IS THE FIX ---
+    // We are telling the database to create a column that can hold 2000 characters.
+    // You can adjust this number if you need more.
+    @Column(length = 2000)
     private String description;
+
     private String link1;
     private String link2;
     private String link3;
     private String link4;
 
-    @ManyToMany
+    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @JoinTable(
-        name = "video_actor",
-        joinColumns = @JoinColumn(name = "video_id"),
-        inverseJoinColumns = @JoinColumn(name = "actor_id")
+            name = "video_actor",
+            joinColumns = @JoinColumn(name = "video_id"),
+            inverseJoinColumns = @JoinColumn(name = "actor_id")
     )
     @JsonManagedReference
     private List<Actor> actors = new ArrayList<>();
 
-    @ManyToMany
+    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @JoinTable(
-        name = "video_category",
-        joinColumns = @JoinColumn(name = "video_id"),
-        inverseJoinColumns = @JoinColumn(name = "category_id")
+            name = "video_category",
+            joinColumns = @JoinColumn(name = "video_id"),
+            inverseJoinColumns = @JoinColumn(name = "category_id")
     )
     @JsonManagedReference
     private List<Category> categories = new ArrayList<>();

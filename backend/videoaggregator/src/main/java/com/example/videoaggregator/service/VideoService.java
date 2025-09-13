@@ -11,10 +11,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,62 +33,55 @@ public class VideoService {
         return videoRepository.findAll();
     }
 
+    public List<String> getAllCategories() {
+        return categoryRepository.findAll().stream()
+                .map(Category::getName)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
     public Video getVideoById(Long id) {
         return videoRepository.findById(id).orElse(null);
     }
 
-    public List<Video> getVideosByActor(Long actorId) {
-        return videoRepository.findByActorsId(actorId);
-    }
-
-    public List<Video> getVideosByCategory(Long categoryId) {
-        return videoRepository.findByCategoriesId(categoryId);
-    }
-
-    public List<Video> getVideosByActorAndCategories(Long actorId, List<Long> categoryIds) {
-        return videoRepository.findByActorAndCategories(actorId, categoryIds);
-    }
-
-    public List<Video> getVideosByActorAndCategory(Long actorId, String categoryName) {
-        return videoRepository.findByActorsIdAndCategoriesName(actorId, categoryName);
-    }
-
-    public List<String> getAllCategories() {
-        List<String> categories = categoryRepository.findAll().stream()
-                .map(Category::getName)
-                .distinct()
-                .collect(Collectors.toList());
-        logger.info("Fetched categories: {}", categories);
-        return categories;
-    }
-
-    public Video saveVideo(Video video) {
-        if (video.getCategories() == null) {
-            video.setCategories(new ArrayList<>());
+    @Transactional
+    public void deleteVideo(Long id) {
+        if (videoRepository.existsById(id)) {
+            videoRepository.deleteById(id);
+            logger.info("Deleted video with ID: {}", id);
+        } else {
+            logger.warn("Attempted to delete non-existent video with ID: {}", id);
         }
-
-        List<Category> updatedCategories = new ArrayList<>(video.getCategories());
-
-        video.getActors().forEach(actor -> {
-            actor.getAttributes().forEach(attribute -> {
-                Optional<Category> existingCategory = categoryRepository.findByName(attribute);
-                Category category = existingCategory.orElseGet(() -> {
-                    Category newCategory = new Category();
-                    newCategory.setName(attribute);
-                    return categoryRepository.save(newCategory);
-                });
-                if (!updatedCategories.contains(category)) {
-                    updatedCategories.add(category);
-                }
-            });
-        });
-
-        video.setCategories(updatedCategories);
-        return videoRepository.save(video);
     }
 
+    // --- THIS METHOD CONTAINS THE FIX ---
+    @Transactional
+    public Video updateVideoFromDTO(Long id, VideoRequestDTO videoDTO) {
+        Video videoToUpdate = videoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Video not found with id: " + id));
+
+        logger.info("Updating video with ID: {}", id);
+        
+        // Update basic video fields
+        videoToUpdate.setTitle(videoDTO.getTitle());
+        videoToUpdate.setThumbnailUrl(videoDTO.getThumbnailUrl());
+        videoToUpdate.setDescription(videoDTO.getDescription());
+        videoToUpdate.setLink1(videoDTO.getLink1());
+        videoToUpdate.setLink2(videoDTO.getLink2());
+        videoToUpdate.setLink3(videoDTO.getLink3());
+        videoToUpdate.setLink4(videoDTO.getLink4());
+
+        // The logic for updating associations is now IDENTICAL to the create logic,
+        // ensuring actor attributes are always refreshed on every update.
+        updateVideoAssociations(videoToUpdate, videoDTO);
+
+        return videoRepository.save(videoToUpdate);
+    }
+    
+    @Transactional
     public Video saveVideoFromDTO(VideoRequestDTO videoDTO) {
-        logger.info("Processing video DTO: {}", videoDTO);
+        logger.info("Processing new video DTO: {}", videoDTO);
         Video video = new Video();
         video.setTitle(videoDTO.getTitle());
         video.setThumbnailUrl(videoDTO.getThumbnailUrl());
@@ -99,42 +91,41 @@ public class VideoService {
         video.setLink3(videoDTO.getLink3());
         video.setLink4(videoDTO.getLink4());
 
-        // Map actor IDs to Actor entities with null check
-        List<Long> actorIds = videoDTO.getActorIds() != null ? videoDTO.getActorIds() : new ArrayList<>();
-        List<Actor> actors = new ArrayList<>();
-        for (Long id : actorIds) {
-            logger.debug("Fetching actor with ID: {}", id);
-            Optional<Actor> actorOpt = actorRepository.findById(id);
-            if (actorOpt.isPresent()) {
-                actors.add(actorOpt.get());
-            } else {
-                logger.warn("Actor with ID {} not found. Skipping.", id);
-            }
-        }
+        updateVideoAssociations(video, videoDTO);
+
+        return videoRepository.save(video);
+    }
+    
+    private void updateVideoAssociations(Video video, VideoRequestDTO videoDTO) {
+        // 1. Update actors based on the form submission
+        List<Long> actorIds = videoDTO.getActorIds() != null ? videoDTO.getActorIds() : Collections.emptyList();
+        List<Actor> actors = actorRepository.findAllById(actorIds);
         video.setActors(actors);
 
-        // Map category names to Category entities, create if not found
-        List<String> categoryNames = videoDTO.getCategoryNames() != null ? videoDTO.getCategoryNames() : new ArrayList<>();
+        // 2. Start with manual categories from the form
+        Set<String> finalCategoryNames = new LinkedHashSet<>();
+        if (videoDTO.getCategoryNames() != null) {
+            finalCategoryNames.addAll(videoDTO.getCategoryNames());
+        }
+
+        // 3. Add all attributes from the *currently selected* actors
+        for (Actor actor : actors) {
+            if (actor.getAttributes() != null) {
+                finalCategoryNames.addAll(actor.getAttributes());
+            }
+        }
+        
+        // 4. Find or create the categories and associate them with the video
         List<Category> categories = new ArrayList<>();
-        for (String name : categoryNames) {
-            logger.debug("Processing category: {}", name);
-            Optional<Category> existing = categoryRepository.findByName(name);
-            Category category = existing.orElseGet(() -> {
-                Category newCategory = new Category();
-                newCategory.setName(name);
-                logger.info("Creating new category: {}", name);
-                return categoryRepository.save(newCategory);
-            });
+        for (String name : finalCategoryNames) {
+            Category category = categoryRepository.findByName(name)
+                .orElseGet(() -> {
+                    Category newCategory = new Category();
+                    newCategory.setName(name);
+                    return categoryRepository.save(newCategory);
+                });
             categories.add(category);
         }
         video.setCategories(categories);
-
-        logger.info("Saving video: {}", video);
-        try {
-            return videoRepository.save(video);
-        } catch (Exception e) {
-            logger.error("Error saving video: {}", e.getMessage(), e);
-            throw e;
-        }
     }
 }

@@ -10,8 +10,8 @@ public class VideoRequestDTO {
     private String link2;
     private String link3;
     private String link4;
-    private List<Long> actorIds; // Array of actor IDs
-    private List<String> categoryNames; // Array of category names
+    private List<Long> actorIds;
+    private List<String> categoryNames;
 
     // Getters and Setters
     public String getTitle() { return title; }

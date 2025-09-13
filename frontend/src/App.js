@@ -19,6 +19,10 @@ function App() {
           <Route path="/actors/:id" element={<div>Actor Profile (TBD)</div>} />
           <Route path="/add-model" element={<AddModelForm />} />
           <Route path="/add-video" element={<AddVideoForm />} />
+
+          {/* --- NEW EDIT ROUTES --- */}
+          <Route path="/edit-model/:id" element={<AddModelForm />} />
+          <Route path="/edit-video/:id" element={<AddVideoForm />} />
         </Routes>
       </div>
     </Router>

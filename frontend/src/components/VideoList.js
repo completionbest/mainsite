@@ -6,7 +6,8 @@ function VideoList() {
   const [videos, setVideos] = useState([]);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
+  // Reusable function to fetch videos
+  const fetchVideos = () => {
     axios.get('http://localhost:8080/api/videos')
       .then(response => {
         setVideos(Array.isArray(response.data) ? response.data : []);
@@ -15,6 +16,11 @@ function VideoList() {
         console.error('Error fetching videos:', err);
         setError('Failed to load videos. Check backend connection.');
       });
+  };
+
+  // Fetch videos on initial component mount
+  useEffect(() => {
+    fetchVideos();
   }, []);
 
   return (
@@ -24,7 +30,8 @@ function VideoList() {
       <div className="video-list">
         {videos.length > 0 ? (
           videos.map(video => (
-            <VideoCard key={video.id} video={video} />
+            // Pass the fetchVideos function as a prop
+            <VideoCard key={video.id} video={video} onDeleteSuccess={fetchVideos} />
           ))
         ) : (
           !error && <p>No videos available.</p>
